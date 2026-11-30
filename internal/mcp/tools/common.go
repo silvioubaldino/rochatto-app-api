@@ -138,3 +138,28 @@ func todaySP() string {
 	}
 	return time.Now().In(loc).Format("2006-01-02")
 }
+
+func sameMoney(a, b float64) bool { return math.Abs(a-b) < 0.005 }
+
+// brl formata dinheiro para os effects da prévia: R$ 1.234,56.
+func brl(v float64) string {
+	neg := v < 0
+	if neg {
+		v = -v
+	}
+	cents := int64(math.Round(v * 100))
+	intPart, frac := cents/100, cents%100
+	s := fmt.Sprintf("%d", intPart)
+	var b strings.Builder
+	for i, r := range s {
+		if i > 0 && (len(s)-i)%3 == 0 {
+			b.WriteByte('.')
+		}
+		b.WriteRune(r)
+	}
+	out := fmt.Sprintf("R$ %s,%02d", b.String(), frac)
+	if neg {
+		out = "-" + out
+	}
+	return out
+}

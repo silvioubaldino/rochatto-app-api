@@ -54,7 +54,7 @@ func newEnv(t *testing.T) *env {
 	audit := mcp.NewDBAuditor(db)
 	e := &env{t: t, db: db, mux: mux, byName: map[string]toolkit.Tool{}, audit: audit}
 	deduper := mcp.NewDBDeduper(db, func() time.Time { return time.Now().Add(e.skew) })
-	pipe, err := mcp.NewPipeline(mcp.PipelineOptions{Gateway: gateway.New(mux), Audit: audit, Deduper: deduper, ValidateOutput: true}, mcp.Catalog())
+	pipe, err := mcp.NewPipeline(mcp.PipelineOptions{Gateway: gateway.New(mux), Audit: audit, Deduper: deduper, Confirmations: mcp.NewDBConfirmations(db), Now: func() time.Time { return time.Now().Add(e.skew) }, ValidateOutput: true}, mcp.Catalog())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,6 +141,45 @@ func (e *env) fail(name string, args any, code, msg string) {
 	if !isErr || (code != "" && er["code"] != code) || (msg != "" && !strings.Contains(er["message"].(string), msg)) {
 		e.t.Fatalf("%s(%v) = %v, quero erro %s %q", name, args, out, code, msg)
 	}
+}
+
+// edit roda o protocolo da classe Edit (AYD-012 §2): prévia (nada grava) e confirmação com o token.
+// Sem mudanças, devolve a própria prévia.
+func (e *env) edit(name string, args map[string]any) map[string]any {
+	e.t.Helper()
+	prev := e.ok(name, args)
+	if prev["applied"] != false {
+		e.t.Fatalf("%s: a prévia não pode gravar: %v", name, prev)
+	}
+	tok, _ := prev["confirmation_token"].(string)
+	if tok == "" {
+		return prev
+	}
+	out := e.ok(name, withToken(args, tok))
+	if out["applied"] != true {
+		e.t.Fatalf("%s: confirmação não aplicou: %v", name, out)
+	}
+	return out
+}
+
+// failEdit: a prévia passa e a confirmação falha (regra da API).
+func (e *env) failEdit(name string, args map[string]any, code, msg string) {
+	e.t.Helper()
+	prev := e.ok(name, args)
+	tok, _ := prev["confirmation_token"].(string)
+	if tok == "" {
+		e.t.Fatalf("%s: prévia sem token: %v", name, prev)
+	}
+	e.fail(name, withToken(args, tok), code, msg)
+}
+
+func withToken(args map[string]any, tok string) map[string]any {
+	a := map[string]any{}
+	for k, v := range args {
+		a[k] = v
+	}
+	a["confirmation_token"] = tok
+	return a
 }
 
 func items(out map[string]any) []any { return out["items"].([]any) }

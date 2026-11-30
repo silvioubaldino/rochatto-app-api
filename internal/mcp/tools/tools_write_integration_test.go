@@ -169,7 +169,7 @@ func TestIntegration_WriteSalePartialUpdate(t *testing.T) {
 	f := e.writeFixture()
 	e.mustREST("PUT", "/vendas/"+f.sale, map[string]any{"observacoes": "x", "data_entrega_prevista": "2026-12-20"}, 200)
 
-	out := e.ok("update_sale", map[string]any{"sale_id": f.sale, "expected_delivery_date": "2026-12-25"})
+	out := e.edit("update_sale", map[string]any{"sale_id": f.sale, "expected_delivery_date": "2026-12-25"})
 	s := obj(out["sale"])
 	if s["notes"] != "x" || s["expected_delivery_date"] != "2026-12-25" {
 		t.Fatalf("update_sale = %v", s)
@@ -179,11 +179,11 @@ func TestIntegration_WriteSalePartialUpdate(t *testing.T) {
 			t.Errorf("update_sale não expõe mais %s", gone)
 		}
 	}
-	e.ok("update_sale", map[string]any{"sale_id": f.sale, "expected_delivery_date": nil, "notes": nil})
+	e.edit("update_sale", map[string]any{"sale_id": f.sale, "expected_delivery_date": nil, "notes": nil})
 	if got := e.mustREST("GET", "/vendas/"+f.sale, nil, 200); got["data_entrega_prevista"] != nil || got["observacoes"] != nil {
 		t.Errorf("null limpa = %v", got)
 	}
-	e.ok("update_sale", map[string]any{"sale_id": f.sale, "expected_delivery_date": "2027-01-10", "notes": "novo"})
+	e.edit("update_sale", map[string]any{"sale_id": f.sale, "expected_delivery_date": "2027-01-10", "notes": "novo"})
 	if got := e.mustREST("GET", "/vendas/"+f.sale, nil, 200); got["data_entrega_prevista"] != "2027-01-10" || got["observacoes"] != "novo" {
 		t.Errorf("novos = %v", got)
 	}
@@ -262,40 +262,40 @@ func TestIntegration_WriteSaleItemsDeliveryAndCancel(t *testing.T) {
 	e := newEnv(t)
 	f := e.writeFixture()
 
-	it := obj(e.ok("update_sale_item", map[string]any{"sale_id": f.sale, "item_id": f.item, "quantity": 6.5, "unit_price": 510})["item"])
+	it := obj(e.edit("update_sale_item", map[string]any{"sale_id": f.sale, "item_id": f.item, "quantity": 6.5, "unit_price": 510})["item"])
 	if it["quantity"] != 6.5 || it["unit_price"] != float64(510) || it["unit_cost"] != float64(300) || it["product_name"] != "Granito Escrita" || it["product_id"] != f.product {
 		t.Fatalf("item = %v", it)
 	}
-	it = obj(e.ok("update_sale_item", map[string]any{"sale_id": f.sale, "item_id": f.item, "origin": "MADE_TO_ORDER", "supplier_id": f.supplier})["item"])
+	it = obj(e.edit("update_sale_item", map[string]any{"sale_id": f.sale, "item_id": f.item, "origin": "MADE_TO_ORDER", "supplier_id": f.supplier})["item"])
 	if it["supplier_id"] != f.supplier || it["supplier_name"] != "Pedras Escrita" || it["origin"] != "MADE_TO_ORDER" {
 		t.Fatalf("fornecedor = %v", it)
 	}
-	out := e.ok("update_sale_item", map[string]any{"sale_id": f.sale, "item_id": f.item, "origin": "FROM_STOCK"})
+	out := e.edit("update_sale_item", map[string]any{"sale_id": f.sale, "item_id": f.item, "origin": "FROM_STOCK"})
 	if w := out["warnings"].([]any); len(w) != 1 || w[0] != "INSUFFICIENT_STOCK" || obj(out["item"])["origin"] != "FROM_STOCK" {
 		t.Errorf("FROM_STOCK = %v", out)
 	}
 	e.ok("create_stock_adjustment", map[string]any{"product_id": f.product, "quantity": 100, "reason": "INITIAL", "unit_cost": 280})
-	out = e.ok("update_sale_item", map[string]any{"sale_id": f.sale, "item_id": f.item, "origin": "MADE_TO_ORDER"})
-	out = e.ok("update_sale_item", map[string]any{"sale_id": f.sale, "item_id": f.item, "origin": "FROM_STOCK"})
+	out = e.edit("update_sale_item", map[string]any{"sale_id": f.sale, "item_id": f.item, "origin": "MADE_TO_ORDER"})
+	out = e.edit("update_sale_item", map[string]any{"sale_id": f.sale, "item_id": f.item, "origin": "FROM_STOCK"})
 	if len(out["warnings"].([]any)) != 0 {
 		t.Errorf("com saldo não deve avisar: %v", out)
 	}
 	if c := obj(out["item"])["unit_cost"]; c != float64(300) && c != float64(280) {
 		t.Errorf("custo = %v", c)
 	}
-	e.ok("update_sale_item", map[string]any{"sale_id": f.sale, "item_id": f.item, "origin": "MADE_TO_ORDER", "supplier_id": nil})
+	e.edit("update_sale_item", map[string]any{"sale_id": f.sale, "item_id": f.item, "origin": "MADE_TO_ORDER", "supplier_id": nil})
 	e.fail("update_sale_item", map[string]any{"sale_id": f.sale, "item_id": f.item}, "INVALID_INPUT", "ao menos um campo")
 	e.fail("update_sale_item", map[string]any{"sale_id": f.sale, "item_id": uuidNew(), "quantity": 1}, "NOT_FOUND", "item não encontrado")
 	e.fail("update_sale_item", map[string]any{"sale_id": uuidNew(), "item_id": f.item, "quantity": 1}, "NOT_FOUND", "venda não encontrada")
-	e.fail("update_sale_item", map[string]any{"sale_id": f.sale, "item_id": f.item, "supplier_id": uuidNew()}, "INVALID_INPUT", "fornecedor não encontrado")
+	e.failEdit("update_sale_item", map[string]any{"sale_id": f.sale, "item_id": f.item, "supplier_id": uuidNew()}, "INVALID_INPUT", "fornecedor não encontrado")
 	e.fail("update_sale_item", map[string]any{"sale_id": f.sale, "item_id": f.item, "quantity": 0}, "INVALID_INPUT", "")
 	e.fail("update_sale_item", map[string]any{"sale_id": f.sale, "item_id": f.item, "quantity": 1.0005}, "INVALID_INPUT", "3 casas")
 
 	// Item em Purchase pedida: campos travados → CONFLICT da API.
-	e.ok("update_sale_item", map[string]any{"sale_id": f.sale, "item_id": f.item, "supplier_id": f.supplier})
+	e.edit("update_sale_item", map[string]any{"sale_id": f.sale, "item_id": f.item, "supplier_id": f.supplier})
 	pid := obj(e.ok("create_purchase", map[string]any{"kind": "MADE_TO_ORDER", "supplier_id": f.supplier, "sale_item_ids": []string{f.item}})["purchase"])["id"].(string)
 	e.ok("set_purchase_status", map[string]any{"purchase_id": pid, "status": "ORDERED"})
-	e.fail("update_sale_item", map[string]any{"sale_id": f.sale, "item_id": f.item, "quantity": 99}, "CONFLICT", "")
+	e.failEdit("update_sale_item", map[string]any{"sale_id": f.sale, "item_id": f.item, "quantity": 99}, "CONFLICT", "")
 	e.fail("cancel_sale", map[string]any{"sale_id": f.sale}, "CONFLICT", "compra pedida ou recebida")
 
 	d := e.ok("set_sale_delivery_status", map[string]any{"sale_id": f.sale, "delivery_status": "DELIVERED"})
@@ -309,7 +309,7 @@ func TestIntegration_WriteSaleItemsDeliveryAndCancel(t *testing.T) {
 	e.fail("set_sale_delivery_status", map[string]any{"sale_id": uuidNew(), "delivery_status": "DELIVERED"}, "NOT_FOUND", "venda não encontrada")
 
 	g := e.writeFixture()
-	e.ok("update_sale_item", map[string]any{"sale_id": g.sale, "item_id": g.item, "origin": "MADE_TO_ORDER", "supplier_id": g.supplier})
+	e.edit("update_sale_item", map[string]any{"sale_id": g.sale, "item_id": g.item, "origin": "MADE_TO_ORDER", "supplier_id": g.supplier})
 	openP := obj(e.ok("create_purchase", map[string]any{"kind": "MADE_TO_ORDER", "supplier_id": g.supplier, "sale_item_ids": []string{g.item}})["purchase"])["id"].(string)
 	c := e.ok("cancel_sale", map[string]any{"sale_id": g.sale})
 	if c["delivery_status"] != "CANCELED" || c["sale_id"] != g.sale {
@@ -319,7 +319,7 @@ func TestIntegration_WriteSaleItemsDeliveryAndCancel(t *testing.T) {
 		t.Errorf("Item deveria ser liberado da Purchase %s: %v", openP, got)
 	}
 	e.fail("set_sale_delivery_status", map[string]any{"sale_id": g.sale, "delivery_status": "DELIVERED"}, "CONFLICT", "cancelada")
-	e.fail("update_sale_item", map[string]any{"sale_id": g.sale, "item_id": g.item, "quantity": 1}, "CONFLICT", "")
+	e.failEdit("update_sale_item", map[string]any{"sale_id": g.sale, "item_id": g.item, "quantity": 1}, "CONFLICT", "")
 }
 
 func TestIntegration_WriteProcurementAndStock(t *testing.T) {
@@ -327,7 +327,7 @@ func TestIntegration_WriteProcurementAndStock(t *testing.T) {
 	f := e.writeFixture()
 	g := e.writeFixture()
 	for _, x := range []writeFixture{f, g} {
-		e.ok("update_sale_item", map[string]any{"sale_id": x.sale, "item_id": x.item, "origin": "MADE_TO_ORDER", "supplier_id": f.supplier})
+		e.edit("update_sale_item", map[string]any{"sale_id": x.sale, "item_id": x.item, "origin": "MADE_TO_ORDER", "supplier_id": f.supplier})
 	}
 
 	cp := e.ok("create_purchase", map[string]any{"kind": "MADE_TO_ORDER", "supplier_id": f.supplier, "expected_date": "2026-12-10", "notes": "lote", "sale_item_ids": []string{f.item}})
@@ -399,7 +399,7 @@ func TestIntegration_WriteAudit(t *testing.T) {
 	exp := map[string]any{"category": "VEHICLE", "amount": 100, "occurred_on": day(0), "payment_method": "CASH"}
 	r := e.ok("record_expense", exp)
 	e.ok("record_expense", exp)
-	e.ok("update_sale", map[string]any{"sale_id": f.sale, "notes": "audit"})
+	e.edit("update_sale", map[string]any{"sale_id": f.sale, "notes": "audit"})
 	e.fail("cancel_sale", map[string]any{"sale_id": uuidNew()}, "NOT_FOUND", "")
 
 	type row struct {
@@ -407,9 +407,10 @@ func TestIntegration_WriteAudit(t *testing.T) {
 		DurationMS    int64
 		HasResult     bool
 		ErrorCode     *string
+		Phase         *string
 	}
 	var rows []row
-	e.db.Raw(`SELECT tool, outcome, duration_ms AS duration_ms, result IS NOT NULL AS has_result, error_code
+	e.db.Raw(`SELECT tool, outcome, duration_ms AS duration_ms, result IS NOT NULL AS has_result, error_code, phase
 		FROM mcp_tool_calls WHERE tool IN ('record_expense','update_sale','cancel_sale') ORDER BY created_at, call_id`).Scan(&rows)
 	byTool := map[string][]row{}
 	for _, x := range rows {
@@ -419,8 +420,10 @@ func TestIntegration_WriteAudit(t *testing.T) {
 	if len(rr) != 2 || rr[0].Outcome != "OK" || !rr[0].HasResult || rr[1].Outcome != "OK" || rr[1].HasResult {
 		t.Errorf("record_expense: 1ª OK com result, deduplicada OK sem result: %+v", rr)
 	}
-	if u := byTool["update_sale"]; len(u) != 1 || u[0].Outcome != "OK" || u[0].HasResult {
-		t.Errorf("update_sale (não dd) não guarda result: %+v", u)
+	// Classe Edit (AYD-012 §2.5): prévia e aplicação auditadas, ambas com result.
+	if u := byTool["update_sale"]; len(u) != 2 || u[0].Phase == nil || *u[0].Phase != "PREVIEW" || u[1].Phase == nil ||
+		*u[1].Phase != "APPLY" || !u[0].HasResult || !u[1].HasResult || u[0].Outcome != "OK" || u[1].Outcome != "OK" {
+		t.Errorf("update_sale: prévia e aplicação auditadas com result: %+v", u)
 	}
 	if c := byTool["cancel_sale"]; len(c) != 1 || c[0].Outcome != "ERROR" || c[0].ErrorCode == nil || *c[0].ErrorCode != "NOT_FOUND" || c[0].HasResult {
 		t.Errorf("cancel_sale com erro: %+v", c)

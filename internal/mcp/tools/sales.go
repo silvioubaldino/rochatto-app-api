@@ -9,7 +9,7 @@ import (
 )
 
 func SalesTools() []toolkit.Tool {
-	return []toolkit.Tool{listSales, getSale, updateSale, updateSaleItem, setSaleDeliveryStatus, cancelSale, setSaleCosts, addSaleCharge}
+	return append([]toolkit.Tool{listSales, getSale, updateSale, updateSaleItem, setSaleDeliveryStatus, cancelSale, setSaleCosts, addSaleCharge}, saleEditTools()...)
 }
 
 type ListSalesIn struct {
@@ -84,36 +84,50 @@ type UpdateSaleIn struct {
 	SaleID               UUID                           `json:"sale_id" jsonschema:"id da venda (obtenha com list_sales)"`
 	ExpectedDeliveryDate toolkit.Nullable[toolkit.Date] `json:"expected_delivery_date,omitzero" jsonschema:"prazo de entrega YYYY-MM-DD; null limpa"`
 	Notes                toolkit.Nullable[string]       `json:"notes,omitzero" jsonschema:"observações; null limpa"`
+	ReferrerID           toolkit.Nullable[UUID]         `json:"referrer_id,omitzero" jsonschema:"Partner indicador da venda (obtenha com search_partners); null limpa"`
+	toolkit.Confirmable
 }
 
 type UpdateSaleOut struct {
-	Sale     SaleSummary `json:"sale"`
-	Warnings []string    `json:"warnings"`
+	toolkit.EditResult
+	Sale *SaleSummary `json:"sale,omitempty" jsonschema:"a venda depois da edição (só com applied: true)"`
 }
 
-var updateSale = toolkit.Define(toolkit.Meta{
+var updateSale = toolkit.DefineEdit(toolkit.Meta{
 	Name:  "update_sale",
 	Title: "Ajustar venda",
-	Description: "Ajusta campos de uma Sale (venda): prazo de entrega e observações. Só os campos enviados mudam; os " +
-		"demais permanecem. Pré-requisito: sale_id de list_sales; envie ao menos um campo. null limpa o prazo ou " +
-		"as observações. Frete pago, instalador e comissão são custos da venda (use set_sale_costs); frete cobrado " +
-		"do cliente é add_sale_charge. Não muda status de entrega, itens nem recebimentos.",
-	Idempotent: true,
-}, func(ctx context.Context, gw toolkit.Gateway, in UpdateSaleIn) (UpdateSaleOut, error) {
-	if !in.ExpectedDeliveryDate.Present && !in.Notes.Present {
-		return UpdateSaleOut{}, invalid("informe ao menos um campo para ajustar além de sale_id")
+	Description: "Ajusta campos de uma Sale (venda): prazo de entrega, observações e Partner indicador. Só os " +
+		"campos enviados mudam; null limpa. Edição em duas etapas: sem confirmation_token devolve a prévia " +
+		"(antes → depois) e nada grava; mostre ao dono e, só após ele confirmar, repita com o token. " +
+		"Pré-requisito: sale_id de list_sales. Frete pago, instalador e comissão são custos da venda " +
+		"(set_sale_costs); frete cobrado é add_sale_charge. Não muda status de entrega, itens nem recebimentos.",
+}, func(ctx context.Context, gw toolkit.Gateway, in UpdateSaleIn) (*toolkit.Plan[UpdateSaleOut], error) {
+	if !in.ExpectedDeliveryDate.Present && !in.Notes.Present && !in.ReferrerID.Present {
+		return nil, invalid("informe ao menos um campo para ajustar além de sale_id")
 	}
 	path := "/vendas/" + pathID(string(in.SaleID))
 	cur, err := get[legacySaleDetail](ctx, gw, path, nil)
 	if err != nil {
-		return UpdateSaleOut{}, err
+		return nil, err
 	}
 	body := toLegacySalePut(cur.legacySale, in)
-	updated, err := send[legacySale](ctx, gw, "PUT", path, body)
-	if err != nil {
-		return UpdateSaleOut{}, err
-	}
-	return UpdateSaleOut{Sale: updated.toEN(), Warnings: noWarnings()}, nil
+	before := cur.legacySale.toEN()
+	return &toolkit.Plan[UpdateSaleOut]{
+		Target: toolkit.Target{Type: "sale", ID: string(cur.ID), Label: "Venda de " + cur.ClienteNome + " (" + string(cur.DataVenda) + ")"},
+		Fields: []toolkit.Field{
+			toolkit.NullableField("expected_delivery_date", before.ExpectedDeliveryDate, in.ExpectedDeliveryDate),
+			toolkit.NullableField("notes", before.Notes, in.Notes),
+			toolkit.NullableField("referrer_id", before.ReferrerID, in.ReferrerID),
+		},
+		Apply: func(ctx context.Context) (UpdateSaleOut, error) {
+			updated, err := send[legacySale](ctx, gw, "PUT", path, body)
+			if err != nil {
+				return UpdateSaleOut{}, err
+			}
+			sum := updated.toEN()
+			return UpdateSaleOut{Sale: &sum}, nil
+		},
+	}, nil
 })
 
 func toLegacySalePut(cur legacySale, in UpdateSaleIn) map[string]any {
@@ -134,6 +148,13 @@ func toLegacySalePut(cur legacySale, in UpdateSaleIn) map[string]any {
 			body["observacoes"] = nil
 		} else {
 			body["observacoes"] = n.Value
+		}
+	}
+	if r := in.ReferrerID; r.Present {
+		if r.Null {
+			body["vendedor_externo_id"] = nil
+		} else {
+			body["vendedor_externo_id"] = r.Value
 		}
 	}
 	return body
@@ -311,44 +332,43 @@ type UpdateSaleItemIn struct {
 	Quantity   *toolkit.Qty           `json:"quantity,omitempty" jsonschema:"nova quantidade"`
 	UnitPrice  *toolkit.Money         `json:"unit_price,omitempty" jsonschema:"novo preço de venda unitário em BRL"`
 	UnitCost   *toolkit.Money         `json:"unit_cost,omitempty" jsonschema:"novo custo unitário em BRL"`
+	toolkit.Confirmable
 }
 
 type UpdateSaleItemOut struct {
-	Item     SaleItem `json:"item"`
-	Warnings []string `json:"warnings"`
+	toolkit.EditResult
+	Item *SaleItem `json:"item,omitempty" jsonschema:"o item depois da edição (só com applied: true)"`
 }
 
-var updateSaleItem = toolkit.Define(toolkit.Meta{
+var updateSaleItem = toolkit.DefineEdit(toolkit.Meta{
 	Name:  "update_sale_item",
 	Title: "Ajustar item da venda",
 	Description: "Ajusta um item de uma Sale (venda): origem (MADE_TO_ORDER sob encomenda ou FROM_STOCK de " +
-		"estoque), fornecedor (Supplier), quantidade, preço e custo unitários. Só os campos enviados mudam. " +
-		"Item de serviço (kind SERVICE) só aceita quantidade e preço: não tem origem nem fornecedor, e o custo " +
-		"dele é um custo da venda (set_sale_costs). " +
-		"Use para definir a origem e o fornecedor depois de fechar a venda ou corrigir valores. Pré-requisitos: " +
-		"sale_id e item_id (get_sale); envie ao menos um campo. Item já em compra pedida ou recebida não aceita " +
-		"mudar origem, fornecedor, quantidade nem custo. Item FROM_STOCK sem saldo é permitido, com aviso " +
-		"INSUFFICIENT_STOCK. Não cria nem remove itens.",
-	Idempotent: true,
-}, func(ctx context.Context, gw toolkit.Gateway, in UpdateSaleItemIn) (UpdateSaleItemOut, error) {
+		"estoque), fornecedor, quantidade, preço e custo unitários. Só os campos enviados mudam. Edição em duas " +
+		"etapas: sem confirmation_token devolve a prévia (antes → depois, efeito no total) e nada grava; só após o " +
+		"dono confirmar, repita com o token. Item de serviço (SERVICE) só aceita quantidade e preço; o custo dele é " +
+		"custo da venda (set_sale_costs). Pré-requisitos: sale_id e item_id (get_sale). Item em compra pedida ou " +
+		"recebida não muda origem, fornecedor, quantidade nem custo. FROM_STOCK sem saldo avisa INSUFFICIENT_STOCK. " +
+		"Não cria nem remove itens.",
+}, func(ctx context.Context, gw toolkit.Gateway, in UpdateSaleItemIn) (*toolkit.Plan[UpdateSaleItemOut], error) {
 	if in.Origin == "" && !in.SupplierID.Present && in.Quantity == nil && in.UnitPrice == nil && in.UnitCost == nil {
-		return UpdateSaleItemOut{}, invalid("informe ao menos um campo para ajustar além de sale_id e item_id")
+		return nil, invalid("informe ao menos um campo para ajustar além de sale_id e item_id")
 	}
 	if in.Quantity != nil {
 		if err := checkQty("quantity", float64(*in.Quantity)); err != nil {
-			return UpdateSaleItemOut{}, err
+			return nil, err
 		}
 	}
 	for f, v := range map[string]*toolkit.Money{"unit_price": in.UnitPrice, "unit_cost": in.UnitCost} {
 		if v != nil {
 			if err := checkMoney(f, float64(*v)); err != nil {
-				return UpdateSaleItemOut{}, err
+				return nil, err
 			}
 		}
 	}
 	cur, err := get[legacySaleDetail](ctx, gw, "/vendas/"+pathID(string(in.SaleID)), nil)
 	if err != nil {
-		return UpdateSaleItemOut{}, err
+		return nil, err
 	}
 	var item *legacySaleItem
 	for i := range cur.Itens {
@@ -357,14 +377,14 @@ var updateSaleItem = toolkit.Define(toolkit.Meta{
 		}
 	}
 	if item == nil {
-		return UpdateSaleItemOut{}, toolkit.NewToolError(toolkit.CodeNotFound, "item não encontrado")
+		return nil, toolkit.NewToolError(toolkit.CodeNotFound, "item não encontrado")
 	}
 	if item.Kind == "SERVICE" {
 		if in.Origin != "" || (in.SupplierID.Present && !in.SupplierID.Null) {
-			return UpdateSaleItemOut{}, invalid("item de serviço não aceita origin nem supplier_id")
+			return nil, invalid("item de serviço não aceita origin nem supplier_id")
 		}
 		if in.UnitCost != nil && *in.UnitCost != 0 {
-			return UpdateSaleItemOut{}, invalid("item de serviço tem unit_cost 0: ajuste o custo com set_sale_costs")
+			return nil, invalid("item de serviço tem unit_cost 0: ajuste o custo com set_sale_costs")
 		}
 	}
 	body := toLegacyItemPut(*item, in)
@@ -373,17 +393,49 @@ var updateSaleItem = toolkit.Define(toolkit.Meta{
 			body["fornecedor_nome"] = sup.Nome
 		}
 	}
-	r, err := send[struct {
-		legacySaleItem
-		Warnings []string `json:"warnings"`
-	}](ctx, gw, "PUT", "/vendas/"+pathID(string(in.SaleID))+"/itens/"+pathID(string(in.ItemID)), body)
-	if err != nil {
-		return UpdateSaleItemOut{}, err
+	cost, costKnown := body["custo_unit"]
+	toCost := any(item.CustoUnit)
+	if costKnown {
+		toCost = cost
+	} else {
+		toCost = "custo da última entrada (RN-16)"
 	}
-	if r.Warnings == nil {
-		r.Warnings = noWarnings()
+	var effects []string
+	newQty, _ := body["quantidade"].(float64)
+	newPrice, _ := body["preco_venda_unit"].(float64)
+	if oldT, newT := item.Quantidade*item.PrecoVendaUnit, newQty*newPrice; !sameMoney(oldT, newT) {
+		effects = append(effects, fmt.Sprintf("o total do item passa de %s para %s e o preço da venda muda na mesma diferença",
+			brl(oldT), brl(newT)))
 	}
-	return UpdateSaleItemOut{Item: r.toEN(), Warnings: r.Warnings}, nil
+	if body["origin"] == toolkit.ItemOrigin("FROM_STOCK") || (item.Origin != nil && *item.Origin == "FROM_STOCK") {
+		if in.Origin != "" || in.Quantity != nil {
+			effects = append(effects, "muda a saída de estoque (Balance) deste produto")
+		}
+	}
+	return &toolkit.Plan[UpdateSaleItemOut]{
+		Target: toolkit.Target{Type: "sale_item", ID: string(item.ID), Label: item.ProdutoNome + " — venda de " + cur.ClienteNome},
+		Fields: []toolkit.Field{
+			{Name: "origin", From: item.Origin, To: body["origin"]},
+			{Name: "supplier_id", From: item.FornecedorID, To: body["fornecedor_id"]},
+			{Name: "quantity", From: item.Quantidade, To: body["quantidade"]},
+			{Name: "unit_price", From: item.PrecoVendaUnit, To: body["preco_venda_unit"]},
+			{Name: "unit_cost", From: item.CustoUnit, To: toCost},
+		},
+		Effects: effects,
+		Apply: func(ctx context.Context) (UpdateSaleItemOut, error) {
+			r, err := send[struct {
+				legacySaleItem
+				Warnings []string `json:"warnings"`
+			}](ctx, gw, "PUT", "/vendas/"+pathID(string(in.SaleID))+"/itens/"+pathID(string(in.ItemID)), body)
+			if err != nil {
+				return UpdateSaleItemOut{}, err
+			}
+			it := r.toEN()
+			out := UpdateSaleItemOut{Item: &it}
+			out.Warnings = r.Warnings
+			return out, nil
+		},
+	}, nil
 })
 
 // custo_unit: enviado se informado; se a origem mudar e não vier custo, é omitido para a API aplicar a regra RN-16 (FROM_STOCK usa o custo da última entrada); senão mantém o atual.

@@ -23,7 +23,11 @@ type Meta struct {
 	Destructive bool
 	Idempotent  bool
 	Dedupe      bool
+	// Edit = classe Edit (AYD-012): prévia + confirmação no pipeline. Use DefineEdit.
+	Edit bool
 }
+
+const ClassEdit = "EDIT"
 
 func (m Meta) Scope() string {
 	if m.ReadOnly {
@@ -40,6 +44,7 @@ type Tool struct {
 	inputResolved  *jsonschema.Resolved
 	outputResolved *jsonschema.Resolved
 	call           func(ctx context.Context, gw Gateway, args json.RawMessage) (any, error)
+	plan           func(ctx context.Context, gw Gateway, args json.RawMessage) (*EditPlan, error)
 }
 
 type SchemaOption func(in, out *jsonschema.Schema)
@@ -174,6 +179,7 @@ type Entry struct {
 	Scope        string             `json:"scope"`
 	Annotations  Annotations        `json:"annotations"`
 	Dedupe       bool               `json:"dedupe"`
+	Class        string             `json:"class,omitempty"`
 	InputSchema  *jsonschema.Schema `json:"inputSchema"`
 	OutputSchema *jsonschema.Schema `json:"outputSchema"`
 }
@@ -190,8 +196,13 @@ func (t Tool) Entry() Entry {
 	if !t.Meta.ReadOnly {
 		a.DestructiveHint = ptr(t.Meta.Destructive)
 	}
+	class := ""
+	if t.Meta.Edit {
+		class = ClassEdit
+	}
 	return Entry{
-		Name: t.Meta.Name, Title: t.Meta.Title, Description: t.Meta.Description, Scope: t.Meta.Scope(),
+		Class: class,
+		Name:  t.Meta.Name, Title: t.Meta.Title, Description: t.Meta.Description, Scope: t.Meta.Scope(),
 		Annotations: a, Dedupe: t.Meta.Dedupe, InputSchema: t.InputSchema, OutputSchema: t.OutputSchema,
 	}
 }

@@ -73,7 +73,7 @@ func newStack(t *testing.T, allowlist string) *stack {
 	})))
 	h, err := mcp.NewHandler(mcp.Options{
 		Config: s.cfg, Verifier: s.oauth,
-		Pipeline: mcp.PipelineOptions{Gateway: gateway.New(apiMux), Audit: mcp.NewDBAuditor(db), Deduper: mcp.NewDBDeduper(db, nil), ValidateOutput: true},
+		Pipeline: mcp.PipelineOptions{Gateway: gateway.New(apiMux), Audit: mcp.NewDBAuditor(db), Deduper: mcp.NewDBDeduper(db, nil), Confirmations: mcp.NewDBConfirmations(db), ValidateOutput: true},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -244,7 +244,7 @@ func TestE2E_RevocationAndAllowlist(t *testing.T) {
 
 	access2, _, conn2 := s.connect("")
 	s.oauth = oauth.New(s.db, s.cfg, auth.ParseAllowlist("outro@example.com"))
-	h, _ := mcp.NewHandler(mcp.Options{Config: s.cfg, Verifier: s.oauth, Pipeline: mcp.PipelineOptions{Gateway: gateway.New(http.NewServeMux()), Deduper: mcp.NewDBDeduper(s.db, nil)}})
+	h, _ := mcp.NewHandler(mcp.Options{Config: s.cfg, Verifier: s.oauth, Pipeline: mcp.PipelineOptions{Gateway: gateway.New(http.NewServeMux()), Deduper: mcp.NewDBDeduper(s.db, nil), Confirmations: mcp.NewDBConfirmations(s.db)}})
 	rec := httptest.NewRecorder()
 	rq := httptest.NewRequest("POST", "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
 	rq.Header.Set("Authorization", "Bearer "+access2)

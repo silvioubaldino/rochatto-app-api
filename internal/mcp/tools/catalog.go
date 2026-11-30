@@ -8,7 +8,7 @@ import (
 )
 
 func CatalogTools() []toolkit.Tool {
-	return []toolkit.Tool{searchProducts, searchSuppliers, searchServices}
+	return append(append([]toolkit.Tool{searchProducts, searchSuppliers, searchServices}, productEditTools()...), supplierServiceEditTools()...)
 }
 
 type SearchProductsIn struct {

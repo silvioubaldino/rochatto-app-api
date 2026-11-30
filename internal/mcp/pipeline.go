@@ -33,7 +33,8 @@ type Deduper interface {
 type PipelineOptions struct {
 	Gateway        toolkit.Gateway
 	Audit          Auditor
-	Deduper        Deduper // obrigatório se houver ferramentas dedupe
+	Deduper        Deduper       // obrigatório se houver ferramentas dedupe
+	Confirmations  Confirmations // obrigatório se houver ferramentas Edit (AYD-012)
 	Now            func() time.Time
 	ValidateOutput bool
 	Timeout        time.Duration
@@ -58,6 +59,9 @@ func NewPipeline(o PipelineOptions, catalog []toolkit.Tool) (*Pipeline, error) {
 	for _, t := range catalog {
 		if t.Meta.Dedupe && o.Deduper == nil {
 			return nil, fmt.Errorf("mcp: ferramenta %s é dedupe mas não há Deduper configurado", t.Meta.Name)
+		}
+		if t.Meta.Edit && o.Confirmations == nil {
+			return nil, fmt.Errorf("mcp: ferramenta %s é Edit mas não há Confirmations configurado", t.Meta.Name)
 		}
 	}
 	return &Pipeline{o: o, limiter: newRateLimiter(RateLimitPerMinute, time.Minute)}, nil
@@ -90,6 +94,10 @@ func (p *Pipeline) Call(ctx context.Context, tool toolkit.Tool, pr *oauth.Princi
 			terr = toolkit.NewToolError(toolkit.CodeInvalidInput, "argumentos inválidos: "+err.Error())
 			return
 		}
+		if tool.Meta.Edit {
+			out, terr = p.runEdit(ctx, tool, pr, args, callID, start, &entry)
+			return
+		}
 		if tool.Meta.Dedupe && !allowDuplicate(args) {
 			prev, found, err := p.o.Deduper.Lookup(ctx, pr.ConnectionID, tool.Meta.Name, hash)
 			if err != nil {
@@ -115,7 +123,7 @@ func (p *Pipeline) Call(ctx context.Context, tool toolkit.Tool, pr *oauth.Princi
 		entry.Outcome, entry.ErrorCode = "ERROR", terr.Code
 	} else {
 		entry.Outcome = "OK"
-		if tool.Meta.Dedupe && !deduplicated {
+		if (tool.Meta.Dedupe && !deduplicated) || tool.Meta.Edit {
 			if b, err := json.Marshal(out); err == nil {
 				entry.Result = b
 			}
@@ -141,21 +149,25 @@ func (p *Pipeline) run(ctx context.Context, tool toolkit.Tool, args json.RawMess
 	if err == nil {
 		return v, nil
 	}
+	return nil, mapError(tool, err, callID)
+}
+
+func mapError(tool toolkit.Tool, err error, callID uuid.UUID) *toolkit.ToolError {
 	var te *toolkit.ToolError
 	var ae *toolkit.APIError
 	switch {
 	case errors.As(err, &te):
-		return nil, te
+		return te
 	case errors.As(err, &ae):
 		mapped := ae.ToToolError()
 		if mapped.Code == toolkit.CodeInternal {
 			log.Printf("ERROR mcp api (call_id=%s tool=%s status=%d): %s", callID, tool.Meta.Name, ae.Status, ae.Message)
-			return nil, internalError(callID)
+			return internalError(callID)
 		}
-		return nil, mapped
+		return mapped
 	default:
 		log.Printf("ERROR mcp tool (call_id=%s tool=%s): %v", callID, tool.Meta.Name, err)
-		return nil, internalError(callID)
+		return internalError(callID)
 	}
 }
 
@@ -218,9 +230,14 @@ func canonicalArgs(args json.RawMessage) (canonical []byte, hash string) {
 	if err != nil {
 		return []byte("{}"), hashOf(args)
 	}
+	// allow_duplicate e confirmation_token não identificam o lançamento: ficam fora do hash
+	// (a confirmação compara o hash da aplicação com o da prévia — AYD-012 §2.3).
 	if m, ok := v.(map[string]any); ok {
-		if _, has := m["allow_duplicate"]; has {
+		_, a := m["allow_duplicate"]
+		_, c := m["confirmation_token"]
+		if a || c {
 			delete(m, "allow_duplicate")
+			delete(m, "confirmation_token")
 			if hb, err := json.Marshal(m); err == nil {
 				return b, hashOf(hb)
 			}

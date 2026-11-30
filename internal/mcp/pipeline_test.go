@@ -62,7 +62,7 @@ func principal(scopes ...string) *oauth.Principal {
 
 func newTestPipeline(t *testing.T, gw toolkit.Gateway, aud Auditor, d Deduper, cat []toolkit.Tool) *Pipeline {
 	t.Helper()
-	p, err := NewPipeline(PipelineOptions{Gateway: gw, Audit: aud, Deduper: d, ValidateOutput: true}, cat)
+	p, err := NewPipeline(PipelineOptions{Gateway: gw, Audit: aud, Deduper: d, Confirmations: newMemConfirmations(aud), ValidateOutput: true}, cat)
 	if err != nil {
 		t.Fatal(err)
 	}

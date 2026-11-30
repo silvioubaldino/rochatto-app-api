@@ -159,7 +159,7 @@ func TestCatalogConventions(t *testing.T) {
 }
 
 var nullableInputs = map[string]map[string]bool{
-	"update_sale":      {"expected_delivery_date": true, "notes": true},
+	"update_sale":      {"expected_delivery_date": true, "notes": true, "referrer_id": true},
 	"update_sale_item": {"supplier_id": true},
 	"set_installments": {"due_date": true},
 }

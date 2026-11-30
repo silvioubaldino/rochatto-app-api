@@ -10,10 +10,12 @@ import (
 )
 
 func CRMTools() []toolkit.Tool {
-	return []toolkit.Tool{
+	all := []toolkit.Tool{
 		searchCustomers, getCustomer, createCustomer, searchPartners, listQuotes, getQuote,
 		createQuote, setQuoteStatus, convertQuoteToSale, createQuickSale,
 	}
+	all = append(all, crmEditTools()...)
+	return append(all, quoteEditTools()...)
 }
 
 func pathID(id string) string { return url.PathEscape(strings.TrimSpace(id)) }

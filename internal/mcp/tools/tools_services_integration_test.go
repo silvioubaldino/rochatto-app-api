@@ -69,7 +69,7 @@ func TestIntegration_ServiceTools(t *testing.T) {
 			}
 		}
 
-		upd := obj(e.ok("update_sale_item", map[string]any{"sale_id": sale, "item_id": svcItem, "unit_price": 360, "quantity": 10})["item"])
+		upd := obj(e.edit("update_sale_item", map[string]any{"sale_id": sale, "item_id": svcItem, "unit_price": 360, "quantity": 10})["item"])
 		if upd["kind"] != "SERVICE" || upd["unit_price"] != float64(360) || upd["quantity"] != float64(10) || upd["origin"] != nil || upd["service_id"] != inst {
 			t.Errorf("update_sale_item = %v", upd)
 		}
