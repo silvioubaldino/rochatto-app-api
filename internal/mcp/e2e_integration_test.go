@@ -188,8 +188,8 @@ func TestE2E_ConnectionToolsListAndCall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list.Tools) != len(mcp.Catalog()) || len(list.Tools) != 41 || init.ServerInfo.Version != "1.0.0" {
-		t.Errorf("tools/list = %d ferramentas (catálogo %d, versão %s), quero 41 e 1.0.0", len(list.Tools), len(mcp.Catalog()), init.ServerInfo.Version)
+	if len(list.Tools) != len(mcp.Catalog()) || len(list.Tools) != 65 || init.ServerInfo.Version != "2.0.0" {
+		t.Errorf("tools/list = %d ferramentas (catálogo %d, versão %s), quero 65 e 2.0.0", len(list.Tools), len(mcp.Catalog()), init.ServerInfo.Version)
 	}
 
 	req, _ := http.NewRequest("POST", s.srv.URL+"/api/v1/clientes", strings.NewReader(`{"nome":"Cliente E2E"}`))
@@ -270,8 +270,8 @@ func TestE2E_ScopeWriteOnlyConnectionHasNoReadTools(t *testing.T) {
 	}
 	defer cs.Close()
 	list, err := cs.ListTools(context.Background(), nil)
-	if err != nil || len(list.Tools) != 19 {
-		t.Fatalf("tools/list = %d (%v), quero as 19 de escrita", len(list.Tools), err)
+	if err != nil || len(list.Tools) != 42 {
+		t.Fatalf("tools/list = %d (%v), quero as 42 de escrita", len(list.Tools), err)
 	}
 	for _, tool := range list.Tools {
 		if tool.Annotations != nil && tool.Annotations.ReadOnlyHint {
@@ -293,8 +293,8 @@ func TestE2E_ReadOnlyConnectionHasNoWriteTools(t *testing.T) {
 	}
 	defer cs.Close()
 	list, err := cs.ListTools(context.Background(), nil)
-	if err != nil || len(list.Tools) != 22 {
-		t.Fatalf("tools/list = %d (%v), quero as 22 de leitura", len(list.Tools), err)
+	if err != nil || len(list.Tools) != 23 {
+		t.Fatalf("tools/list = %d (%v), quero as 23 de leitura", len(list.Tools), err)
 	}
 	for _, tool := range list.Tools {
 		if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint {

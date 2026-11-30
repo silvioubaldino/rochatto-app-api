@@ -314,8 +314,8 @@ func TestPipeline_ReadScopeBlocksAllRealWriteTools(t *testing.T) {
 			t.Errorf("auditoria de %s = %+v", tool.Meta.Name, e)
 		}
 	}
-	if writes != 19 || calls != 0 {
-		t.Errorf("escritas=%d, chamadas ao Gateway/Deduper=%d (quero 19 e 0)", writes, calls)
+	if writes != 42 || calls != 0 {
+		t.Errorf("escritas=%d, chamadas ao Gateway/Deduper=%d (quero 42 e 0)", writes, calls)
 	}
 }
 
@@ -326,14 +326,15 @@ func TestPipeline_RealDedupeToolsAreTheCreations(t *testing.T) {
 			dd = append(dd, tool.Meta.Name)
 		}
 	}
-	want := "create_customer create_quote create_quick_sale add_sale_charge create_purchase add_purchase_charge create_stock_adjustment settle_obligations record_expense"
+	want := "create_customer create_quote create_quick_sale add_sale_charge create_purchase add_purchase_charge create_stock_adjustment settle_obligations record_expense " +
+		"create_product create_product_category create_supplier create_service create_partner add_quote_item add_sale_item add_purchase_item"
 	got := strings.Join(dd, " ")
 	for _, n := range strings.Fields(want) {
 		if !strings.Contains(got, n) {
 			t.Errorf("%s deveria ser dedupe (got %s)", n, got)
 		}
 	}
-	if len(dd) != 9 {
-		t.Errorf("dedupe = %v, quero 9", dd)
+	if len(dd) != 17 {
+		t.Errorf("dedupe = %v, quero 17", dd)
 	}
 }

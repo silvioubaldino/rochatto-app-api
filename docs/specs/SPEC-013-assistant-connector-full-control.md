@@ -2,7 +2,7 @@
 id: SPEC-013
 type: spec
 title: Assistant connector — controle quase total: cadastros pelo chat, classe Edit com prévia e confirmação, catálogo 2.0.0 (api)
-status: draft
+status: done
 updated: 2026-11-30
 parents: [AYD-012@context]
 related: [AYD-006@context, SPEC-006, SPEC-007, GLO]

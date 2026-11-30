@@ -455,8 +455,8 @@ func TestIntegration_WriteRequiresWriteScope(t *testing.T) {
 	}
 	var n int64
 	e.db.Raw(`SELECT COUNT(*) FROM mcp_tool_calls WHERE connection_id = ? AND outcome = 'ERROR' AND error_code = 'FORBIDDEN'`, ro.ConnectionID).Scan(&n)
-	if n != 19 {
-		t.Errorf("auditoria FORBIDDEN = %d, quero 19", n)
+	if n != 42 {
+		t.Errorf("auditoria FORBIDDEN = %d, quero 42", n)
 	}
 	_ = context.Background
 }

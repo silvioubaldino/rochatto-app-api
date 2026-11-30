@@ -111,7 +111,7 @@ func blankToNull(n toolkit.Nullable[string]) toolkit.Nullable[string] {
 	return n
 }
 
-func strOrNil(s *string) any {
+func derefOrNil(s *string) any {
 	if s == nil {
 		return nil
 	}
@@ -154,8 +154,8 @@ var updateProduct = toolkit.DefineEdit(toolkit.Meta{
 	before := cur.toEN()
 	fields := []toolkit.Field{
 		toolkit.PtrField("name", before.Name, in.Name),
-		toolkit.NullableField("description", strOrNil(before.Description), in.Description),
-		toolkit.NullableField("unit", strOrNil(before.Unit), in.Unit),
+		toolkit.NullableField("description", derefOrNil(before.Description), in.Description),
+		toolkit.NullableField("unit", derefOrNil(before.Unit), in.Unit),
 		toolkit.NullableField("reference_price", before.ReferencePrice, in.ReferencePrice),
 		toolkit.NullableField("reference_cost", before.ReferenceCost, in.ReferenceCost),
 		toolkit.NullableField("category_id", before.CategoryID, in.CategoryID),
