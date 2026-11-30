@@ -28,6 +28,9 @@ type ProductSummary struct {
 	Unit           *string  `json:"unit,omitempty"`
 	ReferencePrice *float64 `json:"reference_price,omitempty"`
 	ReferenceCost  *float64 `json:"reference_cost,omitempty"`
+
+	DefaultSupplierID   *UUID   `json:"default_supplier_id,omitempty"`
+	DefaultSupplierName *string `json:"default_supplier_name,omitempty"`
 }
 
 type SupplierSummary struct {
@@ -387,13 +390,17 @@ type legacyProduct struct {
 	Unidade         *string  `json:"unidade"`
 	CategoryID      *UUID    `json:"category_id"`
 	CategoryName    *string  `json:"category_name"`
+
+	DefaultSupplierID   *UUID   `json:"default_supplier_id"`
+	DefaultSupplierName *string `json:"default_supplier_name"`
 }
 
 func (p legacyProduct) toEN() ProductSummary {
 	return ProductSummary{
 		ID: p.ID, Name: p.Nome, Description: opt(p.Descricao), CategoryID: optUUID(p.CategoryID),
 		CategoryName: opt(p.CategoryName), Unit: opt(p.Unidade), ReferencePrice: p.PrecoReferencia,
-		ReferenceCost: p.CustoReferencia,
+		ReferenceCost: p.CustoReferencia, DefaultSupplierID: optUUID(p.DefaultSupplierID),
+		DefaultSupplierName: opt(p.DefaultSupplierName),
 	}
 }
 
