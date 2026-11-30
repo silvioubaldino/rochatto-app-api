@@ -182,6 +182,18 @@ var nullableInputs = map[string]map[string]bool{
 	"update_sale":      {"expected_delivery_date": true, "notes": true, "referrer_id": true},
 	"update_sale_item": {"supplier_id": true},
 	"set_installments": {"due_date": true},
+	// AYD-012: campos anuláveis das ferramentas Edit (null limpa).
+	"update_customer":           {"phone": true, "email": true, "city": true, "address": true, "notes": true, "lead_source": true, "referrer_id": true},
+	"update_partner":            {"phone": true, "notes": true},
+	"update_supplier":           {"phone": true, "city": true, "notes": true},
+	"update_service":            {"unit": true, "reference_price": true, "reference_cost": true, "notes": true},
+	"update_product":            {"description": true, "unit": true, "reference_price": true, "reference_cost": true, "category_id": true, "default_supplier_id": true},
+	"update_quote":              {"referrer_id": true, "notes": true},
+	"update_purchase":           {"expected_date": true, "notes": true},
+	"update_purchase_charge":    {"description": true, "payee_supplier_id": true},
+	"update_sale_charge":        {"description": true},
+	"update_obligation":         {"due_date": true, "notes": true},
+	"update_financial_movement": {"payment_method": true, "counterparty_name": true, "description": true},
 }
 
 var writeTools = map[string]struct{ D, I, DD bool }{

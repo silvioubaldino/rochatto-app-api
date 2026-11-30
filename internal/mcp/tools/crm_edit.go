@@ -25,15 +25,15 @@ func nullBody[T any](cur any, in toolkit.Nullable[T]) any {
 }
 
 type UpdateCustomerIn struct {
-	CustomerID UUID                     `json:"customer_id" jsonschema:"id do cliente (obtenha com search_customers)"`
-	Name       *string                  `json:"name,omitempty" jsonschema:"novo nome (1 a 200 caracteres)"`
-	Phone      toolkit.Nullable[string] `json:"phone,omitzero" jsonschema:"telefone; null limpa"`
-	Email      toolkit.Nullable[string] `json:"email,omitzero" jsonschema:"e-mail; null limpa"`
-	City       toolkit.Nullable[string] `json:"city,omitzero" jsonschema:"cidade da obra; null limpa"`
-	Address    toolkit.Nullable[string] `json:"address,omitzero" jsonschema:"endereço da obra; null limpa"`
-	Notes      toolkit.Nullable[string] `json:"notes,omitzero" jsonschema:"observações; null limpa"`
-	LeadSource toolkit.Nullable[string] `json:"lead_source,omitzero" jsonschema:"origem do cliente: REFERRAL, INSTAGRAM, PARTNER ou OTHER; null limpa. Com PARTNER, referrer_id é obrigatório (e só vale com PARTNER)"`
-	ReferrerID toolkit.Nullable[UUID]   `json:"referrer_id,omitzero" jsonschema:"id do Partner indicador (obtenha com search_partners); null limpa"`
+	CustomerID UUID                                 `json:"customer_id" jsonschema:"id do cliente (obtenha com search_customers)"`
+	Name       *string                              `json:"name,omitempty" jsonschema:"novo nome (1 a 200 caracteres)"`
+	Phone      toolkit.Nullable[string]             `json:"phone,omitzero" jsonschema:"telefone; null limpa"`
+	Email      toolkit.Nullable[string]             `json:"email,omitzero" jsonschema:"e-mail; null limpa"`
+	City       toolkit.Nullable[string]             `json:"city,omitzero" jsonschema:"cidade da obra; null limpa"`
+	Address    toolkit.Nullable[string]             `json:"address,omitzero" jsonschema:"endereço da obra; null limpa"`
+	Notes      toolkit.Nullable[string]             `json:"notes,omitzero" jsonschema:"observações; null limpa"`
+	LeadSource toolkit.Nullable[toolkit.LeadSource] `json:"lead_source,omitzero" jsonschema:"origem do cliente: REFERRAL, INSTAGRAM, PARTNER ou OTHER; null limpa. Com PARTNER, referrer_id é obrigatório (e só vale com PARTNER)"`
+	ReferrerID toolkit.Nullable[UUID]               `json:"referrer_id,omitzero" jsonschema:"id do Partner indicador (obtenha com search_partners); null limpa"`
 	toolkit.Confirmable
 }
 
@@ -57,7 +57,7 @@ var updateCustomer = toolkit.DefineEdit(toolkit.Meta{
 		return nil, invalid("informe ao menos um campo para editar além de customer_id")
 	}
 	if in.LeadSource.Present && !in.LeadSource.Null &&
-		!slices.Contains([]string{"REFERRAL", "INSTAGRAM", "PARTNER", "OTHER"}, in.LeadSource.Value) {
+		!slices.Contains([]string{"REFERRAL", "INSTAGRAM", "PARTNER", "OTHER"}, string(in.LeadSource.Value)) {
 		return nil, invalid("lead_source inválido (REFERRAL, INSTAGRAM, PARTNER ou OTHER)")
 	}
 	path := "/clientes/" + pathID(string(in.CustomerID))

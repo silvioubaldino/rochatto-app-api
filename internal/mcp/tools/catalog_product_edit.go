@@ -4,7 +4,6 @@ import (
 	"context"
 	"strings"
 
-	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/silvioubaldino/sales-backend/internal/mcp/toolkit"
 )
 
@@ -198,7 +197,7 @@ var updateProduct = toolkit.DefineEdit(toolkit.Meta{
 			return UpdateProductOut{Product: &sum}, nil
 		},
 	}, nil
-}, nullableMoneyProps("reference_price", "reference_cost"))
+})
 
 func setNullable[T any](body map[string]any, key string, n toolkit.Nullable[T]) {
 	if !n.Present {
@@ -320,18 +319,3 @@ var updateProductCategory = toolkit.DefineEdit(toolkit.Meta{
 		},
 	}, nil
 })
-
-// nullableMoneyProps ajusta o schema de entrada de Nullable[Money] (o toolkit só mapeia Date, string e UUID).
-func nullableMoneyProps(props ...string) toolkit.SchemaOption {
-	return func(in, _ *jsonschema.Schema) {
-		for _, name := range props {
-			p := in.Properties[name]
-			if p == nil {
-				continue
-			}
-			zero := 0.0
-			*p = jsonschema.Schema{Description: "valor em BRL (≥ 0, até 2 casas); null limpa", AnyOf: []*jsonschema.Schema{
-				{Type: "number", Minimum: &zero}, {Type: "null"}}}
-		}
-	}
-}

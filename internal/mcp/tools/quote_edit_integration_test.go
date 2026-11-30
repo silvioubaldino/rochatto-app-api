@@ -14,14 +14,6 @@ func (e *env) quoteFixture() (quoteID, itemID, customer, product string) {
 	return q["id"].(string), obj(q["items"].([]any)[0])["id"].(string), customer, product
 }
 
-func changeFields(out map[string]any) map[string]bool {
-	m := map[string]bool{}
-	for _, c := range out["changes"].([]any) {
-		m[obj(c)["field"].(string)] = true
-	}
-	return m
-}
-
 func TestIntegration_UpdateQuote(t *testing.T) {
 	e := newEnv(t)
 	qid, _, _, _ := e.quoteFixture()
