@@ -5,7 +5,7 @@ import (
 	"github.com/silvioubaldino/sales-backend/internal/mcp/tools"
 )
 
-const CatalogVersion = "1.0.0"
+const CatalogVersion = "2.0.0"
 
 func Catalog() []toolkit.Tool {
 	var all []toolkit.Tool

@@ -112,8 +112,11 @@ func TypeSchemas() map[reflect.Type]*jsonschema.Schema {
 		reflect.TypeFor[Nullable[Date]]():   nullable(&jsonschema.Schema{Type: "string", Pattern: `^\d{4}-\d{2}-\d{2}$`, Description: "YYYY-MM-DD; null limpa"}),
 		reflect.TypeFor[Nullable[string]](): nullable(&jsonschema.Schema{Type: "string", Description: "texto; null limpa"}),
 		reflect.TypeFor[Nullable[UUID]]():   nullable(&jsonschema.Schema{Type: "string", Format: "uuid", Description: "id; null limpa"}),
+		reflect.TypeFor[Nullable[Money]]():  nullable(&jsonschema.Schema{Type: "number", Minimum: ptr(0.0), Description: "valor em BRL (≥ 0, até 2 casas); null limpa"}),
 		reflect.TypeFor[Offset]():           {Type: "integer", Minimum: ptr(0.0), Description: "quantos itens pular (padrão 0)"},
 	}
+	m[reflect.TypeFor[Nullable[LeadSource]]()] = nullable(&jsonschema.Schema{Type: "string",
+		Enum: []any{"REFERRAL", "INSTAGRAM", "PARTNER", "OTHER"}, Description: "origem do cliente; null limpa"})
 	for t, vals := range Enums {
 		enum := make([]any, len(vals))
 		for i, v := range vals {

@@ -9,11 +9,12 @@ import (
 )
 
 func FinancialTools() []toolkit.Tool {
-	return []toolkit.Tool{
+	all := []toolkit.Tool{
 		getFinanceSummary, listPaymentAlerts,
 		listObligations, listFinancialMovements,
 		settleObligations, recordExpense, setInstallments,
 	}
+	return append(all, financialEditTools()...)
 }
 
 type ObligationOrigin struct {

@@ -48,7 +48,7 @@ internal/
   dbmigrate/                → golang-migrate sobre as migrations embutidas
   models/                   → structs GORM de domínio e tipos compartilhados
   oauth/                    → servidor de autorização OAuth 2.1 do Assistant connector (discovery, DCR, authorize, consentimento, token, revoke, Connections, verificador — SPEC-006)
-  mcp/                      → servidor MCP `/mcp` (stateless): pipeline único (scope → rate limit → validação → dedupe → handler → erro → auditoria), registro por módulo, auditoria, `dedupe.go` (deduplicação de criações sobre `mcp_tool_calls` — SPEC-007)
+  mcp/                      → servidor MCP `/mcp` (stateless): pipeline único (scope → rate limit → validação → dedupe → handler → erro → auditoria), registro por módulo, auditoria, `dedupe.go` (deduplicação de criações sobre `mcp_tool_calls` — SPEC-007), `edit.go`/`confirm.go` (prévia e confirmação da classe Edit — SPEC-013)
     toolkit/                → Meta + Define[In,Out] (schemas derivados dos tipos), Gateway, erros, paginação
     gateway/                → Gateway em processo para os handlers /api/v1 (mesmas regras do app)
     tools/                  → ferramentas por domínio (catalog, crm, sales, procurement, stock, financial, analytics): leitura (SPEC-006) e escrita (SPEC-007) + adaptadores EN↔PT
@@ -115,8 +115,8 @@ Com `MCP_ENABLED=true` e `PUBLIC_BASE_URL`/`WEB_APP_URL` ausentes ou inválidas 
 
 Testes de integração: `TEST_DATABASE_URL` (banco descartável com migrations aplicadas; os testes do conector — `oauth`, `mcp`, migração 009 — criam um banco próprio por teste e exigem permissão de `CREATE DATABASE`, senão são pulados).
 
-Catálogo do Assistant connector (`catalog_version` **1.0.0** = `CatalogVersion` em `internal/mcp/registry.go`, publicada em `serverInfo.version`; 41 ferramentas: 22 de leitura + 19 de escrita; mudança de catálogo muda a versão — AYD-006 §3.9): `internal/mcp/testdata/catalog.golden.json` é contrato — mudou ferramenta,
-schema ou anotação? Atualize o AYD-006 no repo de contexto e regenere com
+Catálogo do Assistant connector (`catalog_version` **2.0.0** = `CatalogVersion` em `internal/mcp/registry.go`, publicada em `serverInfo.version`; 65 ferramentas: 23 de leitura + 42 de escrita, das quais 16 da classe **Edit** — `update_*` com prévia e confirmação de uso único no pipeline, `toolkit.DefineEdit`, AYD-012; mudança de catálogo muda a versão — AYD-006 §3.9): `internal/mcp/testdata/catalog.golden.json` é contrato — mudou ferramenta,
+schema ou anotação? Atualize o AYD-006/AYD-012 no repo de contexto e regenere com
 `go test ./internal/mcp -run TestCatalogGolden -update` no mesmo PR.
 
 ## Como rodar localmente
@@ -154,6 +154,7 @@ go vet ./... && TEST_DATABASE_URL=$DATABASE_URL go test ./...
 | 13 | `docs/specs/SPEC-010-sale-composition.md` | Composição da venda (AYD-009): `quote_charges`/`sale_charges` (frete cobrado), `sale_costs` (frete pago, instalador, comissão, outro, com credor), rotas `/vendas/{id}/charges` e `/costs`, Quote → Sale copia cobranças, `vw_vendas_resumo` com preço/custos/Profit novos, migração 012 (remove `frete_*`/`comissao_*`), `set_sale_costs` e `add_sale_charge` no connector (catálogo `1.0.0`, 39 ferramentas) |
 | 14 | `docs/specs/SPEC-011-services-on-sale.md` | Serviços na Sale (AYD-010): `services` (`/services`), Items `kind`/`service_id` em Quote/Sale (`origin` anulável), conversão cria custo da venda `LABOR` ligado ao Item, fora da fila de compra/Stock/ranking de Products, `GET /relatorios/servicos`, migração 013, `search_services` e `get_top_services` no connector (catálogo `1.0.0`, 41 ferramentas) |
 | 15 | `docs/specs/SPEC-012-owner-journey-ux.md` | Jornada do dono (AYD-011): `number` humano em Quote/Sale/Purchase (migração 014, label das contas com o número), `sale_id`/`sale_number` no Quote e cabeçalho editável (`customer_id`/`quote_date`), `items_count`/`first_item_name` e filtros `q`/`referrer_id` nas listas, fechamento da venda (`closing`) em `/quotes/{id}/convert` e `/quotes/quick-sale` numa transação, `PATCH /vendas/{id}/itens/fulfillment` (lote), `stock_balance` no Item, fornecedor habitual do Product, `GET /search` e `GET /pending-actions` (catálogo do connector inalterado) |
+| 16 | `docs/specs/SPEC-013-assistant-connector-full-control.md` | Controle quase total pelo Claude (AYD-012): cadastros pelo chat (Product, categoria, Supplier, Partner, Service), edição de cadastros/Quote/Sale/Purchase/contas/movimentações pela classe **Edit** (prévia → token de uso único, 10 min, mesma Connection/argumentos/estado — `internal/mcp/edit.go`, `confirm.go`), migração 015 (`phase`, `state_hash`, `confirmed_by_call_id` em `mcp_tool_calls`), catálogo `2.0.0` (65 ferramentas; sem exclusão — RNF-07) |
 
 ## Deploy (Google Cloud Run — free tier)
 

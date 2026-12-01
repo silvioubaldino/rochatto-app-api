@@ -12,7 +12,7 @@ import (
 
 const AuditRetention = 90 * 24 * time.Hour
 
-// Result só é preenchido para ferramentas dedupe — nunca para as demais.
+// Result só é preenchido para ferramentas dedupe e Edit (prévia e aplicação — AYD-012 §2.5).
 type AuditEntry struct {
 	CallID        uuid.UUID
 	ConnectionID  uuid.UUID
@@ -22,6 +22,8 @@ type AuditEntry struct {
 	Outcome       string
 	ErrorCode     string
 	Result        []byte
+	Phase         string // PREVIEW | APPLY | "" (fora da classe Edit)
+	StateHash     string // só em PREVIEW
 	DurationMS    int64
 	CreatedAt     time.Time
 }
@@ -41,9 +43,15 @@ func NewDBAuditor(db *gorm.DB) *DBAuditor { return &DBAuditor{db: db, now: time.
 func (a *DBAuditor) Record(ctx context.Context, e AuditEntry) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	var errCode, result any
+	var errCode, result, phase, stateHash any
 	if e.ErrorCode != "" {
 		errCode = e.ErrorCode
+	}
+	if e.Phase != "" {
+		phase = e.Phase
+	}
+	if e.StateHash != "" {
+		stateHash = e.StateHash
 	}
 	if e.Result != nil {
 		result = string(e.Result)
@@ -53,9 +61,9 @@ func (a *DBAuditor) Record(ctx context.Context, e AuditEntry) {
 		args = "{}"
 	}
 	if err := a.db.WithContext(ctx).Exec(`
-		INSERT INTO mcp_tool_calls(call_id, connection_id, tool, arguments, arguments_hash, outcome, error_code, result, duration_ms, created_at)
-		VALUES (?, ?, ?, ?::jsonb, ?, ?, ?, ?::jsonb, ?, ?)`,
-		e.CallID, e.ConnectionID, e.Tool, args, e.ArgumentsHash, e.Outcome, errCode, result, e.DurationMS, e.CreatedAt).Error; err != nil {
+		INSERT INTO mcp_tool_calls(call_id, connection_id, tool, arguments, arguments_hash, outcome, error_code, result, phase, state_hash, duration_ms, created_at)
+		VALUES (?, ?, ?, ?::jsonb, ?, ?, ?, ?::jsonb, ?, ?, ?, ?)`,
+		e.CallID, e.ConnectionID, e.Tool, args, e.ArgumentsHash, e.Outcome, errCode, result, phase, stateHash, e.DurationMS, e.CreatedAt).Error; err != nil {
 		log.Printf("ERROR mcp audit (call_id=%s tool=%s): %v", e.CallID, e.Tool, err)
 	}
 	a.maybeCleanup(ctx)

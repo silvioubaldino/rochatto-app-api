@@ -10,10 +10,11 @@ import (
 )
 
 func ProcurementTools() []toolkit.Tool {
-	return []toolkit.Tool{
+	all := []toolkit.Tool{
 		listPendingPurchaseItems, listPurchases, getPurchase,
 		createPurchase, addSaleItemsToPurchase, setPurchaseStatus, addPurchaseCharge,
 	}
+	return append(all, purchaseEditTools()...)
 }
 
 type ListPendingPurchaseItemsIn struct {
