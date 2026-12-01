@@ -15,6 +15,17 @@ func TestIntegration_ProductEditTools(t *testing.T) {
 	if p["name"] != "Taj Mahal" || p["default_supplier_id"] != sup || p["default_supplier_name"] != "Pedras Habituais" || p["category_name"] != "Quartzito" {
 		t.Fatalf("create_product = %v", p)
 	}
+	// Repetição idêntica em 120 s não cria outro Product (AYD-012 §3.7).
+	dup := e.ok("create_product", map[string]any{"name": " Taj Mahal ", "unit": "m²", "reference_price": 1100, "reference_cost": 700,
+		"category_id": cat, "default_supplier_id": sup})
+	if dup["deduplicated"] != true || obj(dup["product"])["id"] != id {
+		t.Fatalf("create_product repetido = %v", dup)
+	}
+	var nTaj int64
+	e.db.Raw(`SELECT COUNT(*) FROM produtos WHERE nome = 'Taj Mahal' AND deleted_at IS NULL`).Scan(&nTaj)
+	if nTaj != 1 {
+		t.Errorf("produtos 'Taj Mahal' = %d, quero 1", nTaj)
+	}
 	e.fail("create_product", map[string]any{"name": "  "}, "INVALID_INPUT", "name")
 	e.fail("create_product", map[string]any{"name": "X", "reference_price": 10.123}, "INVALID_INPUT", "2 casas")
 	e.fail("create_product", map[string]any{"name": "Y", "default_supplier_id": uuidNew()}, "INVALID_INPUT", "fornecedor habitual")

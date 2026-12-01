@@ -44,7 +44,7 @@ Fora: ferramentas de exclusão (RNF-07), gestão de Connections, notificações 
 
 ## Critérios de aceite
 
-Espelham os cenários do AYD-012 (nome do cenário = nome do teste; mapa na seção Testes).
+Espelham os cenários do AYD-012 (mapa cenário → teste na seção Testes).
 
 ```gherkin
 Cenário: cadastrar produto pelo chat
@@ -315,32 +315,23 @@ Estrutura AAA; mock só na fronteira (Gateway, relógio). Integração com banco
 
 | Cenário | Teste |
 |---|---|
-| cadastrar produto pelo chat | integração `TestCreateProduct_Dedupe` (cria; repetição em 120 s ⇒ `deduplicated:true`, 1 registro) |
-| cadastrar fornecedor e parceiro | integração `TestCreateSupplierDefaultKind`, `TestCreatePartnerRequiresType` |
-| prévia não grava | integração `TestEditPreviewDoesNotWrite` (`update_customer`; confere `changes`, token, registro intacto, auditoria `PREVIEW` + `state_hash`) |
-| confirmação grava uma vez só | integração `TestEditConfirmAppliesOnce` (`e.edit`; reuso ⇒ `CONFLICT` "esta confirmação já foi usada") |
-| argumentos diferentes da prévia | integração `TestEditConfirmArgsMismatch` (`INVALID_INPUT`, nada gravado) |
-| registro mudou no app | integração `TestEditStateHashConflict` (`update_product`; altera via REST entre as fases ⇒ `CONFLICT`) |
-| token expirado / outra Connection / outra ferramenta | integração `TestEditTokenExpired` (relógio injetado +10 min 1 s), `TestEditTokenOtherConnection`, `TestEditTokenOtherTool` |
-| sem mudança | integração `TestEditNoChanges` (`update_supplier`; sem token, `NO_CHANGES`) |
-| regra da API vale na confirmação | integração `TestEditAPIRuleOnConfirm` (`update_quote` em Quote WON ⇒ `CONFLICT` literal; token usado; segundo apply ⇒ "já foi usada") |
-| update_sale virou Edit | integração `TestUpdateSaleIsEdit` (sem token nada grava; com token grava) |
-| catálogo | `TestCatalogGolden` (65, `2.0.0`), `TestCatalogEditConventions` (`update_*` ⇔ Edit, hints), `TestNoDeleteRoutes`; integração `tools/list` read+write |
+| cadastrar produto pelo chat | `TestIntegration_ProductEditTools` (cria com categoria e fornecedor habitual; repetição em 120 s ⇒ `deduplicated: true`, 1 registro) |
+| cadastrar fornecedor e parceiro | `TestIntegration_SupplierEditTools` (sem `kind` ⇒ `STONE`), `TestIntegration_CRMPartner` (sem `type` ⇒ `INVALID_INPUT`) |
+| prévia não grava | `TestEdit_PreviewDoesNotWrite` (unit) e `TestIntegration_EditProtocol/prévia_não_grava_e_é_auditada` (`PREVIEW` + `state_hash`); cada lote confere a prévia sem gravar |
+| confirmação grava uma vez só | `TestEdit_ConfirmAppliesOnce`, `TestIntegration_EditProtocol/confirma_uma_vez_só` (`confirmed_by_call_id`; reuso ⇒ `CONFLICT`) |
+| argumentos diferentes da prévia | `TestEdit_Rejections/argumentos_diferentes`, `TestIntegration_EditProtocol/argumentos_diferentes_da_prévia` |
+| registro mudou no app | `TestEdit_Rejections/registro_mudou`, `TestIntegration_EditProtocol/registro_mudou_no_app_entre_prévia_e_confirmação` (PUT REST entre as fases) |
+| token expirado / outra Connection / outra ferramenta / malformado | `TestEdit_Rejections` (expirado, outra Connection, inexistente, malformado), `TestEdit_OtherToolToken`, `TestIntegration_EditProtocol` (expirado, outra Connection, outra ferramenta) |
+| sem mudança | `TestEdit_NoChanges`, `TestIntegration_EditProtocol/sem_mudança_não_emite_token` |
+| regra da API vale na confirmação | `TestEdit_APIErrorConsumesToken`; `e.failEdit` nos lotes (ex.: `TestIntegration_UpdateQuote` em Quote não OPEN ⇒ `CONFLICT` literal) |
+| update_sale virou Edit | `TestIntegration_EditProtocol`, `TestIntegration_WriteSale*` (via `e.edit`) |
+| catálogo | `TestCatalogGolden` (65, `2.0.0`, `class`), `TestCatalogConventions` (`update_*` ⇔ Edit, hints, `confirmation_token`), `TestCatalogComplete`, `TestCatalogNoDeleteRoutes`, `TestE2E_ConnectionToolsListAndCall` |
 
-- **Critérios adicionais:** `TestCatalogGolden` (campo `class`); integração `TestEditAudit`
-  (PREVIEW com `confirmed_by_call_id` = APPLY; `phase` nula nas não-Edit); `TestInstructions`;
-  `TestEditScopeRead` (Gateway não invocado); `TestMigration015` (up/down, linhas antigas).
-- **Unit (`internal/mcp/edit_test.go`):** `canonicalArgs` (ordem de chaves, sem
-  `confirmation_token`/`allow_duplicate`); `state_hash` estável e sensível a campo editável; token
-  = `call_id`; TTL 10 min na borda (exato e +1 s); `Claim` com 0 linhas; token consumido mesmo com
-  erro de `Apply`; ordem das validações; `DefineEdit` rejeita Meta inconsistente (`Dedupe` com
-  `Edit`, sem `Destructive`); schema injeta `confirmation_token` uma vez; atualização parcial
-  (≥ 1 campo, `null` só onde permitido); adaptadores EN↔PT novos (`referrer_id` ↔
-  `vendedor_externo_id`).
-- **Por ferramenta (integração):** caminho feliz (prévia + apply) e 1 erro literal da API
-  (`INVALID_INPUT`/`NOT_FOUND`/`CONFLICT`); `effects` obrigatórios presentes onde o AYD § 4.3
-  manda; fluxo encadeado `create_supplier` → `create_product` → `create_quote` (AYD-012, "cadastro
-  na hora"); `mark_payment_alerts_read` (ids e todos).
+- **Critérios adicionais:** auditoria `PREVIEW`/`APPLY` com `result` em `TestIntegration_WriteAudit`;
+  instruções em `TestInstructionsCanonical`; scope `read` em `TestPipeline_ReadScopeBlocksAllRealWriteTools`
+  e `TestIntegration_WriteRequiresWriteScope`; migração em `TestIntegration_Migration015EditConfirmation`
+  (linhas antigas com nulo, `CHECK` de `phase`, down remove as colunas). Um teste de integração por lote
+  (`*_edit_integration_test.go`) cobre caminho feliz, prévia, `changes`, validação e regra da API.
 
 ## Casos de borda & fora de escopo
 

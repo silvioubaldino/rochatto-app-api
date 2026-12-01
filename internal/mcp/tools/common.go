@@ -163,3 +163,28 @@ func brl(v float64) string {
 	}
 	return out
 }
+
+// nullableValue aplica um campo anulável da entrada sobre o valor atual: ausente mantém, null limpa.
+func nullableValue[T any](cur any, n toolkit.Nullable[T]) any {
+	switch {
+	case !n.Present:
+		return cur
+	case n.Null:
+		return nil
+	default:
+		return n.Value
+	}
+}
+
+// setNullableKey grava no corpo do PUT o campo anulável enviado (ausente = mantém o que está no corpo).
+func setNullableKey[T any](body map[string]any, key string, n toolkit.Nullable[T]) {
+	body[key] = nullableValue(body[key], n)
+}
+
+// blankToNull trata texto em branco como null (limpa), como a API normaliza.
+func blankToNull(n toolkit.Nullable[string]) toolkit.Nullable[string] {
+	if n.Present && !n.Null && strings.TrimSpace(n.Value) == "" {
+		return toolkit.Nullable[string]{Present: true, Null: true}
+	}
+	return n
+}

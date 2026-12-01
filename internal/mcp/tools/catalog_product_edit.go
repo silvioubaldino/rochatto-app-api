@@ -103,14 +103,6 @@ type UpdateProductOut struct {
 	Product *ProductSummary `json:"product,omitempty" jsonschema:"o produto depois da edição (só com applied: true)"`
 }
 
-// blankToNull trata texto vazio como limpar o campo (a API grava nulo, não "").
-func blankToNull(n toolkit.Nullable[string]) toolkit.Nullable[string] {
-	if n.Present && !n.Null && strings.TrimSpace(n.Value) == "" {
-		return toolkit.Nullable[string]{Present: true, Null: true}
-	}
-	return n
-}
-
 func derefOrNil(s *string) any {
 	if s == nil {
 		return nil
@@ -170,12 +162,12 @@ var updateProduct = toolkit.DefineEdit(toolkit.Meta{
 	if in.Name != nil {
 		body["nome"] = *in.Name
 	}
-	setNullable(body, "descricao", in.Description)
-	setNullable(body, "unidade", in.Unit)
-	setNullable(body, "preco_referencia", in.ReferencePrice)
-	setNullable(body, "custo_referencia", in.ReferenceCost)
-	setNullable(body, "category_id", in.CategoryID)
-	setNullable(body, "default_supplier_id", in.DefaultSupplierID)
+	setNullableKey(body, "descricao", in.Description)
+	setNullableKey(body, "unidade", in.Unit)
+	setNullableKey(body, "preco_referencia", in.ReferencePrice)
+	setNullableKey(body, "custo_referencia", in.ReferenceCost)
+	setNullableKey(body, "category_id", in.CategoryID)
+	setNullableKey(body, "default_supplier_id", in.DefaultSupplierID)
 
 	var effects []string
 	for _, c := range (&toolkit.EditPlan{Fields: fields}).Changes() {
@@ -198,17 +190,6 @@ var updateProduct = toolkit.DefineEdit(toolkit.Meta{
 		},
 	}, nil
 })
-
-func setNullable[T any](body map[string]any, key string, n toolkit.Nullable[T]) {
-	if !n.Present {
-		return
-	}
-	if n.Null {
-		body[key] = nil
-	} else {
-		body[key] = n.Value
-	}
-}
 
 // ---- categorias ----
 

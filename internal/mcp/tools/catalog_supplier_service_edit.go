@@ -2,7 +2,6 @@ package tools
 
 import (
 	"context"
-	"strings"
 
 	"github.com/silvioubaldino/sales-backend/internal/mcp/toolkit"
 )
@@ -10,26 +9,6 @@ import (
 // supplierServiceEditTools: ferramentas do AYD-012 deste domínio.
 func supplierServiceEditTools() []toolkit.Tool {
 	return []toolkit.Tool{createSupplier, updateSupplier, createService, updateService}
-}
-
-// blankAsNull trata texto em branco como "limpar" (a API normaliza "" para nulo).
-func blankAsNull(n toolkit.Nullable[string]) toolkit.Nullable[string] {
-	if n.Present && !n.Null && strings.TrimSpace(n.Value) == "" {
-		n.Null = true
-		n.Value = ""
-	}
-	return n
-}
-
-func nullableBody[T any](cur any, n toolkit.Nullable[T]) any {
-	switch {
-	case !n.Present:
-		return cur
-	case n.Null:
-		return nil
-	default:
-		return n.Value
-	}
 }
 
 // ---- Supplier ----
@@ -96,7 +75,7 @@ var updateSupplier = toolkit.DefineEdit(toolkit.Meta{
 	if in.Name == nil && in.Kind == "" && !in.Phone.Present && !in.City.Present && !in.Notes.Present {
 		return nil, invalid("informe ao menos um campo para editar além de supplier_id")
 	}
-	in.Phone, in.City, in.Notes = blankAsNull(in.Phone), blankAsNull(in.City), blankAsNull(in.Notes)
+	in.Phone, in.City, in.Notes = blankToNull(in.Phone), blankToNull(in.City), blankToNull(in.Notes)
 	path := "/fornecedores/" + pathID(string(in.SupplierID))
 	raw, err := get[legacySupplier](ctx, gw, path, nil)
 	if err != nil {
@@ -115,9 +94,9 @@ var updateSupplier = toolkit.DefineEdit(toolkit.Meta{
 	body := map[string]any{
 		"nome":        cur.Name,
 		"kind":        string(cur.Kind),
-		"telefone":    nullableBody(cur.Phone, in.Phone),
-		"cidade":      nullableBody(cur.City, in.City),
-		"observacoes": nullableBody(cur.Notes, in.Notes),
+		"telefone":    nullableValue(cur.Phone, in.Phone),
+		"cidade":      nullableValue(cur.City, in.City),
+		"observacoes": nullableValue(cur.Notes, in.Notes),
 	}
 	if in.Name != nil {
 		body["nome"] = *in.Name
@@ -235,7 +214,7 @@ var updateService = toolkit.DefineEdit(toolkit.Meta{
 			}
 		}
 	}
-	in.Unit, in.Notes = blankAsNull(in.Unit), blankAsNull(in.Notes)
+	in.Unit, in.Notes = blankToNull(in.Unit), blankToNull(in.Notes)
 	path := "/services/" + pathID(string(in.ServiceID))
 	raw, err := get[legacyService](ctx, gw, path, nil)
 	if err != nil {
@@ -244,10 +223,10 @@ var updateService = toolkit.DefineEdit(toolkit.Meta{
 	cur := raw.toEN()
 	body := map[string]any{
 		"name":            cur.Name,
-		"unit":            nullableBody(cur.Unit, in.Unit),
-		"reference_price": nullableBody(cur.ReferencePrice, in.ReferencePrice),
-		"reference_cost":  nullableBody(cur.ReferenceCost, in.ReferenceCost),
-		"notes":           nullableBody(cur.Notes, in.Notes),
+		"unit":            nullableValue(cur.Unit, in.Unit),
+		"reference_price": nullableValue(cur.ReferencePrice, in.ReferencePrice),
+		"reference_cost":  nullableValue(cur.ReferenceCost, in.ReferenceCost),
+		"notes":           nullableValue(cur.Notes, in.Notes),
 	}
 	if in.Name != nil {
 		body["name"] = *in.Name

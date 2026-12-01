@@ -12,18 +12,6 @@ func crmEditTools() []toolkit.Tool {
 	return []toolkit.Tool{updateCustomer, createPartner, updatePartner}
 }
 
-// nullBody devolve o valor a enviar ao PUT legado: o atual, ou o enviado (null limpa).
-func nullBody[T any](cur any, in toolkit.Nullable[T]) any {
-	switch {
-	case !in.Present:
-		return cur
-	case in.Null:
-		return nil
-	default:
-		return in.Value
-	}
-}
-
 type UpdateCustomerIn struct {
 	CustomerID UUID                                 `json:"customer_id" jsonschema:"id do cliente (obtenha com search_customers)"`
 	Name       *string                              `json:"name,omitempty" jsonschema:"novo nome (1 a 200 caracteres)"`
@@ -74,13 +62,13 @@ var updateCustomer = toolkit.DefineEdit(toolkit.Meta{
 	if in.Name != nil {
 		body["nome"] = *in.Name
 	}
-	body["telefone"] = nullBody(body["telefone"], in.Phone)
-	body["email"] = nullBody(body["email"], in.Email)
-	body["cidade"] = nullBody(body["cidade"], in.City)
-	body["endereco"] = nullBody(body["endereco"], in.Address)
-	body["observacoes"] = nullBody(body["observacoes"], in.Notes)
-	body["lead_source"] = nullBody(body["lead_source"], in.LeadSource)
-	body["referrer_id"] = nullBody(body["referrer_id"], in.ReferrerID)
+	body["telefone"] = nullableValue(body["telefone"], in.Phone)
+	body["email"] = nullableValue(body["email"], in.Email)
+	body["cidade"] = nullableValue(body["cidade"], in.City)
+	body["endereco"] = nullableValue(body["endereco"], in.Address)
+	body["observacoes"] = nullableValue(body["observacoes"], in.Notes)
+	body["lead_source"] = nullableValue(body["lead_source"], in.LeadSource)
+	body["referrer_id"] = nullableValue(body["referrer_id"], in.ReferrerID)
 	return &toolkit.Plan[UpdateCustomerOut]{
 		Target: toolkit.Target{Type: "customer", ID: string(cur.ID), Label: cur.Nome},
 		Fields: []toolkit.Field{
@@ -176,8 +164,8 @@ var updatePartner = toolkit.DefineEdit(toolkit.Meta{
 	if in.Type != nil {
 		body["type"] = *in.Type
 	}
-	body["phone"] = nullBody(body["phone"], in.Phone)
-	body["notes"] = nullBody(body["notes"], in.Notes)
+	body["phone"] = nullableValue(body["phone"], in.Phone)
+	body["notes"] = nullableValue(body["notes"], in.Notes)
 	return &toolkit.Plan[UpdatePartnerOut]{
 		Target: toolkit.Target{Type: "partner", ID: string(cur.ID), Label: cur.Name},
 		Fields: []toolkit.Field{
